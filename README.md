@@ -51,7 +51,18 @@ Moss does **not** encrypt anything yet — "Secure" refers to the crash-safe app
 
 ## Install
 
-Right now Moss is built from source:
+### Download a prebuilt binary
+
+Grab the latest release from the [Releases page](https://github.com/parku8it/TheMossProject/releases/latest):
+
+| Platform | Asset |
+|---|---|
+| Linux x86_64 | `moss-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x86_64 | `moss-x86_64-pc-windows-msvc.zip` |
+
+Each archive contains the `moss` binary, `README.md`, and `LICENSE`; checksums are in `SHA256SUMS.txt` on the release page. Linux arm64 and Windows arm64 builds are not published yet.
+
+### Build from source
 
 ```bash
 git clone https://github.com/parku8it/TheMossProject.git
@@ -59,7 +70,7 @@ cd TheMossProject
 cargo build --release
 ```
 
-The binary is at `target/release/moss` (or `target\release\moss.exe`). Prebuilt release binaries are on the roadmap — see the good-first-issues list if you would like to help.
+The binary is at `target/release/moss` (or `target\release\moss.exe`).
 
 ### Linux setup
 
@@ -114,7 +125,7 @@ dir Z:\
 
 ## Roadmap
 
-- [ ] Prebuilt binaries on GitHub Releases + a release workflow
+- [x] Prebuilt binaries on GitHub Releases + a release workflow
 - [ ] `moss list`, `moss extract`, `moss stats` (scriptable, `--json`)
 - [ ] macOS build check and mount support
 - [ ] Windows ARM64 support

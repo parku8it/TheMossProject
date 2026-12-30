@@ -12,7 +12,7 @@ This file is for the maintainer. Drafts are starting points — rewrite in your 
 - [ ] Create labels: `good first issue`, `help wanted`, `bug`, `enhancement`, `docs`, `testing`, `cli`, `platform`, `feature`, `advanced`, `needs-triage`.
 - [ ] File the first **10–12 issues** from [GOOD_FIRST_ISSUES.md](GOOD_FIRST_ISSUES.md) (mix of `good first issue` and `help wanted`). Paste each title/body as its own issue.
 - [ ] Enable GitHub Discussions (optional but useful for Q&A and "show your setup" posts).
-- [ ] Tag a release (e.g. `v0.2.1`) and attach built binaries manually for now: Linux x86_64, Windows x86_64. Paste the direct download links into the README.
+- [ ] Push a version tag matching `Cargo.toml` (e.g. `v0.2.0`): the Release workflow builds Linux x86_64 and Windows x86_64 binaries, smoke-tests them, and publishes them on the GitHub Release with `SHA256SUMS.txt`. Check the release page once it finishes.
 - [ ] Add a 20–60 second demo GIF at the top of the README (create → attach → drag files in → unmount → clean).
 
 ## Phase 1 — Launch posts (do one every 2–4 days, not all at once)
