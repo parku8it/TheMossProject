@@ -669,6 +669,12 @@ impl TuiApp {
                 }
             }
         }
+
+        #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "windows")))]
+        {
+            let _ = (&path, &mp);
+            self.status = "Mounting is not supported on this platform yet".to_string();
+        }
     }
 
     fn unmount_storage(&mut self, index: usize) {
