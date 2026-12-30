@@ -78,7 +78,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("Error: storage '{}' not found.", storage_path);
                 return Ok(());
             }
-            tui::run()?;
+            tui::run_with_path(Some(storage_path.to_owned()))?;
         }
         "mount-helper" => {
             let mountpoint = args.get(3).map(String::as_str).unwrap_or("");

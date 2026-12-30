@@ -59,6 +59,19 @@ impl Config {
 }
 
 fn config_file_path() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            return PathBuf::from(appdata).join("moss").join("config.json");
+        }
+        if let Ok(profile) = std::env::var("USERPROFILE") {
+            return PathBuf::from(profile)
+                .join(".config")
+                .join("moss")
+                .join("config.json");
+        }
+    }
+
     let home = if let Ok(sudo_user) = std::env::var("SUDO_USER") {
         if let Some(home_dir) = home_for_user(&sudo_user) {
             home_dir
@@ -279,6 +292,27 @@ impl TuiApp {
             should_quit: false,
             mounted_count: 0,
             mount_pids: HashMap::new(),
+        }
+    }
+
+    /// Add `path` to the saved storage list if it is not known yet, then open it.
+    fn open_or_import(&mut self, path: &str) {
+        let known = self.config.storages.iter().any(|s| s.path == path);
+        if !known {
+            let cfg = StorageConfig {
+                path: path.to_owned(),
+                mount_point: String::new(),
+                auto_mount: false,
+            };
+            self.config.storages.push(cfg.clone());
+            self.config.save();
+            self.storages.push(StorageEntry {
+                config: cfg,
+                status: StorageStatus::Closed,
+            });
+        }
+        if let Some(index) = self.storages.iter().position(|s| s.config.path == path) {
+            self.open_storage_at(index);
         }
     }
 
@@ -750,6 +784,12 @@ fn hex_preview(data: &[u8], limit: usize) -> String {
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    run_with_path(None)
+}
+
+/// Launch the TUI. When `path` is given (for example `moss inspect <file>`),
+/// the archive is registered in the config if needed and opened straight away.
+pub fn run_with_path(path: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
@@ -760,6 +800,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     terminal.clear()?;
 
     let mut app = TuiApp::new();
+    if let Some(path) = path {
+        app.open_or_import(&path);
+    }
     let res = run_app(&mut terminal, &mut app);
     terminal.show_cursor()?;
 

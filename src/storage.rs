@@ -875,7 +875,7 @@ fn current_uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn current_uid() -> u32 {
     0
 }
@@ -890,7 +890,7 @@ fn current_gid() -> u32 {
     unsafe { libc::getgid() }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn current_gid() -> u32 {
     0
 }
