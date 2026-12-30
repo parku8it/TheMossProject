@@ -137,3 +137,6 @@ Contributions of every size are welcome — code, docs, bug reports, testing on 
 ## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
+
+
+-- This README was written with AI cuz I couldn't bother with the tons of writing inconsistencies, etc.
