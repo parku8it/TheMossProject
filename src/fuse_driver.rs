@@ -969,16 +969,14 @@ impl Filesystem for MossFS {
                     reply.error(EISDIR);
                     return;
                 }
-                (Some(EntryKind::Directory), Some(EntryKind::Directory)) => {
+                (Some(EntryKind::Directory), Some(EntryKind::Directory))
                     if self
                         .children
                         .get(&existing_inode)
-                        .map(|children| !children.is_empty())
-                        .unwrap_or(false)
-                    {
-                        reply.error(ENOTEMPTY);
-                        return;
-                    }
+                        .is_some_and(|children| !children.is_empty()) =>
+                {
+                    reply.error(ENOTEMPTY);
+                    return;
                 }
                 _ => {}
             }

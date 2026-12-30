@@ -363,9 +363,8 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
         create_options: u32,
         _info: &mut OperationInfo<'c, 'h, Self>,
     ) -> OperationResult<CreateFileInfo<Self::Context>> {
-        let path = normalize_pons_path(file_name).map_err(|e| {
+        let path = normalize_pons_path(file_name).inspect_err(|_| {
             log_op!("create_file normalize failed: {:?}", file_name);
-            e
         })?;
         log_op!(
             "create_file: path={:?} disp={:#x} opts={:#x}",
@@ -404,27 +403,8 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
                 return Err(STATUS_FILE_IS_A_DIRECTORY);
             }
 
-            if create_disposition == FILE_SUPERSEDE {
-                if node.kind == EntryKind::Directory {
-                    return Err(STATUS_ACCESS_DENIED);
-                }
-                if let Some(n) = inner.nodes.get_mut(&path) {
-                    n.size = 0;
-                    let now = Timestamp::now();
-                    n.mtime = now;
-                    n.ctime = now;
-                    n.attrs = file_attributes;
-                }
-                inner.write_cache.insert(path.clone(), Vec::new());
-                Ok(CreateFileInfo {
-                    context: HandleContext {
-                        path,
-                        delete_on_close,
-                    },
-                    is_dir: false,
-                    new_file_created: false,
-                })
-            } else if create_disposition == FILE_OVERWRITE
+            if create_disposition == FILE_SUPERSEDE
+                || create_disposition == FILE_OVERWRITE
                 || create_disposition == FILE_OVERWRITE_IF
             {
                 if node.kind == EntryKind::Directory {
@@ -1264,9 +1244,8 @@ pub fn mount(archive: Moss, mount_point: &str) -> Result<(), Box<dyn std::error:
 
     let mut mounter = FileSystemMounter::new(&handler, &mount_point_wide, &options);
     log_op!("[Moss::dokan] calling DokanCreateFileSystem...");
-    let file_system = mounter.mount().map_err(|e| {
+    let file_system = mounter.mount().inspect_err(|e| {
         log_op!("[Moss::dokan] mount failed: {:?}", e);
-        e
     })?;
     log_op!("[Moss::dokan] mount succeeded, waiting for unmount...");
 

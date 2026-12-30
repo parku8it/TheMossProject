@@ -260,6 +260,12 @@ pub struct TuiApp {
     mount_pids: std::collections::HashMap<usize, u32>,
 }
 
+impl Default for TuiApp {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TuiApp {
     pub fn new() -> Self {
         let config = Config::load();
@@ -583,7 +589,7 @@ impl TuiApp {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         {
             let mp_for_direct = mp.clone();
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if let Ok(Some(())) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let storage = Moss::open(&path).ok()?;
                 let fs = crate::fuse_driver::MossFS::new(storage);
                 let vol_name = Path::new(&path)
@@ -602,13 +608,10 @@ impl TuiApp {
                 });
                 Some(())
             })) {
-                Ok(Some(())) => {
-                    self.storages[index].status = StorageStatus::Mounted;
-                    self.mounted_count += 1;
-                    self.status = format!("Mounted at {mount_point}");
-                    return;
-                }
-                _ => {}
+                self.storages[index].status = StorageStatus::Mounted;
+                self.mounted_count += 1;
+                self.status = format!("Mounted at {mount_point}");
+                return;
             }
         }
 
@@ -889,10 +892,8 @@ fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut TuiApp) -> io::Resu
                                     } else {
                                         app.status = "File not found".to_string();
                                     }
-                                } else if prompt.starts_with("Mount:") {
-                                    if !input.is_empty() {
-                                        app.mount_storage(app.selected_index, &input);
-                                    }
+                                } else if prompt.starts_with("Mount:") && !input.is_empty() {
+                                    app.mount_storage(app.selected_index, &input);
                                 }
                             }
                             Screen::Browser => {
@@ -1274,47 +1275,41 @@ fn handle_settings_key(app: &mut TuiApp, key: crossterm::event::KeyEvent) {
                 app.status = "Storages already configured".to_string();
             }
         }
-        KeyCode::Char('d') => {
-            if !app.config.storages.is_empty() {
-                let idx = app.selected_index.min(app.config.storages.len() - 1);
-                let path = app.config.storages[idx].path.clone();
-                app.config.storages.remove(idx);
-                app.config.save();
-                app.storages.retain(|s| s.config.path != path);
-                if app.selected_index >= app.config.storages.len() {
-                    app.selected_index = app.config.storages.len().saturating_sub(1);
-                }
-                app.status = format!("Removed {path}");
+        KeyCode::Char('d') if !app.config.storages.is_empty() => {
+            let idx = app.selected_index.min(app.config.storages.len() - 1);
+            let path = app.config.storages[idx].path.clone();
+            app.config.storages.remove(idx);
+            app.config.save();
+            app.storages.retain(|s| s.config.path != path);
+            if app.selected_index >= app.config.storages.len() {
+                app.selected_index = app.config.storages.len().saturating_sub(1);
             }
+            app.status = format!("Removed {path}");
         }
-        KeyCode::Char('m') => {
-            if !app.config.storages.is_empty() {
-                let idx = app.selected_index.min(app.config.storages.len() - 1);
-                let default = app.config.storages[idx].mount_point.clone();
-                app.input.show(
-                    &format!("Mount point for {}:", app.config.storages[idx].path),
-                    &default,
-                );
+        KeyCode::Char('m') if !app.config.storages.is_empty() => {
+            let idx = app.selected_index.min(app.config.storages.len() - 1);
+            let default = app.config.storages[idx].mount_point.clone();
+            app.input.show(
+                &format!("Mount point for {}:", app.config.storages[idx].path),
+                &default,
+            );
 
-                app.status = format!("Editing mount point for {}", app.config.storages[idx].path);
-            }
+            app.status = format!("Editing mount point for {}", app.config.storages[idx].path);
         }
-        KeyCode::Char('t') => {
-            if !app.config.storages.is_empty() {
-                let idx = app.selected_index.min(app.config.storages.len() - 1);
-                let new_val = !app.config.storages[idx].auto_mount;
-                let s_path = app.config.storages[idx].path.clone();
-                app.config.storages[idx].auto_mount = new_val;
-                app.config.save();
-                if idx < app.storages.len() {
-                    app.storages[idx].config.auto_mount = new_val;
-                }
-                app.status = if new_val {
-                    format!("Auto-mount enabled for {s_path}")
-                } else {
-                    format!("Auto-mount disabled for {s_path}")
-                };
+        KeyCode::Char('t') if !app.config.storages.is_empty() => {
+            let idx = app.selected_index.min(app.config.storages.len() - 1);
+            let new_val = !app.config.storages[idx].auto_mount;
+            let s_path = app.config.storages[idx].path.clone();
+            app.config.storages[idx].auto_mount = new_val;
+            app.config.save();
+            if idx < app.storages.len() {
+                app.storages[idx].config.auto_mount = new_val;
             }
+            app.status = if new_val {
+                format!("Auto-mount enabled for {s_path}")
+            } else {
+                format!("Auto-mount disabled for {s_path}")
+            };
         }
         _ => {}
     }
@@ -1681,7 +1676,7 @@ fn draw_settings(frame: &mut Frame, app: &mut TuiApp) {
 
 fn draw_input_dialog(frame: &mut Frame, app: &mut TuiApp) {
     let area = frame.area();
-    let dialog_width = area.width.min(60).max(30);
+    let dialog_width = area.width.clamp(30, 60);
     let dialog_height = 5;
     let x = (area.width - dialog_width) / 2;
     let y = (area.height - dialog_height) / 2;
