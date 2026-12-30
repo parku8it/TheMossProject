@@ -30,10 +30,7 @@ pub struct IdleCheckpoint {
 }
 
 impl IdleCheckpoint {
-    pub fn start(
-        archive: &SharedMoss,
-        idle_duration: Duration,
-    ) -> Arc<Self> {
+    pub fn start(archive: &SharedMoss, idle_duration: Duration) -> Arc<Self> {
         let state = Arc::new(Self {
             dirty: AtomicBool::new(false),
             last_mutation: Mutex::new(Instant::now()),
@@ -80,7 +77,6 @@ impl IdleCheckpoint {
                     };
 
                     if checkpoint_result.is_ok() {
-
                         state.dirty.store(false, Ordering::Release);
                     }
                 }
@@ -294,13 +290,13 @@ impl Moss {
 
         let mut stor = Self {
             path,
-	    file,
-	    entries: BTreeMap::new(),
-	    index_pointer: HEADER_SIZE,
-	    index_dirty: false,
-	    mutations_since_checkpoint: 0,
-	    last_checkpoint: Instant::now(),
-	};
+            file,
+            entries: BTreeMap::new(),
+            index_pointer: HEADER_SIZE,
+            index_dirty: false,
+            mutations_since_checkpoint: 0,
+            last_checkpoint: Instant::now(),
+        };
         stor.flush_index()?;
         Ok(stor)
     }
@@ -323,9 +319,7 @@ impl Moss {
         let version = read_u16(&mut file)?;
 
         if version != VERSION && version != LEGACY_VERSION {
-            return Err(invalid_data(format!(
-                "Unsupported Moss version: {version}"
-            )));
+            return Err(invalid_data(format!("Unsupported Moss version: {version}")));
         }
 
         let index_pointer = read_u64(&mut file)?;
@@ -337,13 +331,13 @@ impl Moss {
 
         let mut stor = Self {
             path,
-	    file,
-	    entries: BTreeMap::new(),
-	    index_pointer,
-	    index_dirty: false,
-	    mutations_since_checkpoint: 0,
-	    last_checkpoint: Instant::now(),
-	};
+            file,
+            entries: BTreeMap::new(),
+            index_pointer,
+            index_dirty: false,
+            mutations_since_checkpoint: 0,
+            last_checkpoint: Instant::now(),
+        };
 
         if version == LEGACY_VERSION {
             stor.load_legacy_index()?;
@@ -378,9 +372,10 @@ impl Moss {
         mtime: Option<Timestamp>,
     ) -> io::Result<()> {
         let path = normalize_virtual_path(virtual_path)?;
-        let entry = self.entries.get_mut(&path).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, "Storage entry not found")
-        })?;
+        let entry = self
+            .entries
+            .get_mut(&path)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Storage entry not found"))?;
 
         if let Some(mode) = mode {
             entry.mode = mode;
@@ -396,35 +391,35 @@ impl Moss {
     }
 
     fn mark_index_dirty(&mut self) -> io::Result<()> {
-		self.index_dirty = true;
-		self.mutations_since_checkpoint =
-			self.mutations_since_checkpoint.saturating_add(1);
+        self.index_dirty = true;
+        self.mutations_since_checkpoint = self.mutations_since_checkpoint.saturating_add(1);
 
-		if self.mutations_since_checkpoint >= CHECKPOINT_MUTATIONS
-			|| self.last_checkpoint.elapsed() >= CHECKPOINT_INTERVAL
-		{
-			self.flush_index()?;
-		}
+        if self.mutations_since_checkpoint >= CHECKPOINT_MUTATIONS
+            || self.last_checkpoint.elapsed() >= CHECKPOINT_INTERVAL
+        {
+            self.flush_index()?;
+        }
 
-		Ok(())
-	}
+        Ok(())
+    }
 
-	pub fn checkpoint(&mut self) -> io::Result<()> {
-		if self.index_dirty {
-			self.flush_index()?;
-		}
-		Ok(())
-	}
+    pub fn checkpoint(&mut self) -> io::Result<()> {
+        if self.index_dirty {
+            self.flush_index()?;
+        }
+        Ok(())
+    }
 
     pub fn sync(&mut self) -> io::Result<()> {
-		self.checkpoint()?;
-		self.file.sync_all()
-	}
+        self.checkpoint()?;
+        self.file.sync_all()
+    }
 
     pub fn read_file(&mut self, virtual_path: &str) -> io::Result<Vec<u8>> {
-        let entry = self.entries.get(virtual_path).cloned().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, "Storage entry not found")
-        })?;
+        let entry =
+            self.entries.get(virtual_path).cloned().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, "Storage entry not found")
+            })?;
 
         if entry.kind == EntryKind::Directory {
             return Err(io::Error::new(
@@ -484,7 +479,7 @@ impl Moss {
         }
 
         self.entries.insert(entry.virtual_path.clone(), entry);
-		self.mark_index_dirty()
+        self.mark_index_dirty()
     }
 
     pub fn remove_prefix(&mut self, path: &str) -> io::Result<usize> {
@@ -505,8 +500,8 @@ impl Moss {
         }
 
         if count != 0 {
-			self.mark_index_dirty()?;
-		}
+            self.mark_index_dirty()?;
+        }
 
         Ok(count)
     }
@@ -740,10 +735,10 @@ impl Moss {
         self.file.sync_data()?;
 
         self.index_pointer = new_index_pointer;
-		self.index_dirty = false;
-		self.mutations_since_checkpoint = 0;
-		self.last_checkpoint = Instant::now();
-		Ok(())
+        self.index_dirty = false;
+        self.mutations_since_checkpoint = 0;
+        self.last_checkpoint = Instant::now();
+        Ok(())
     }
 
     pub fn compact(&mut self) -> io::Result<()> {
@@ -822,10 +817,7 @@ impl Moss {
         drop(new_file);
         std::fs::rename(&temp_path, &self.path)?;
 
-        self.file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&self.path)?;
+        self.file = OpenOptions::new().read(true).write(true).open(&self.path)?;
         self.entries = new_entries;
         self.index_pointer = new_index_pointer;
         self.index_dirty = false;
@@ -960,4 +952,3 @@ fn read_u64_slice(buffer: &[u8], cursor: &mut usize) -> io::Result<u64> {
     *cursor = end;
     Ok(u64::from_le_bytes(bytes))
 }
-

@@ -12,9 +12,7 @@ use fuser::{
 };
 use libc::{EACCES, EEXIST, EINVAL, EIO, EISDIR, ENOENT, ENOSYS, ENOTDIR, ENOTEMPTY, EOPNOTSUPP};
 
-use crate::storage::{
-    EntryKind, IdleCheckpoint, IndexEntry, Moss, SharedMoss, Timestamp,
-};
+use crate::storage::{EntryKind, IdleCheckpoint, IndexEntry, Moss, SharedMoss, Timestamp};
 
 // FUSE kernel timeout is ~1s — batch index writes to avoid EIO
 const ROOT_INODE: u64 = 1;
@@ -51,65 +49,64 @@ pub struct MossFS {
 
 impl MossFS {
     pub fn new(archive: Moss) -> Self {
-		let now = Timestamp::now();
-		let archive = Arc::new(Mutex::new(archive));
-		let idle_checkpoint =
-			IdleCheckpoint::start(&archive, IDLE_CHECKPOINT_DELAY);
+        let now = Timestamp::now();
+        let archive = Arc::new(Mutex::new(archive));
+        let idle_checkpoint = IdleCheckpoint::start(&archive, IDLE_CHECKPOINT_DELAY);
 
-		let mut filesystem = Self {
-			archive,
-			idle_checkpoint,
-			nodes: HashMap::new(),
-			children: HashMap::new(),
-			write_cache: HashMap::new(),
-			next_inode: ROOT_INODE + 1,
-			next_handle: 1,
-		};
+        let mut filesystem = Self {
+            archive,
+            idle_checkpoint,
+            nodes: HashMap::new(),
+            children: HashMap::new(),
+            write_cache: HashMap::new(),
+            next_inode: ROOT_INODE + 1,
+            next_handle: 1,
+        };
 
-		filesystem.nodes.insert(
-			ROOT_INODE,
-			FsNode {
-				ino: ROOT_INODE,
-				name: OsString::new(),
-				parent: ROOT_INODE,
-				kind: EntryKind::Directory,
-				mode: 0o755,
-				uid: current_uid(),
-				gid: current_gid(),
-				size: 0,
-				atime: now,
-				mtime: now,
-				ctime: now,
-			},
-		);
+        filesystem.nodes.insert(
+            ROOT_INODE,
+            FsNode {
+                ino: ROOT_INODE,
+                name: OsString::new(),
+                parent: ROOT_INODE,
+                kind: EntryKind::Directory,
+                mode: 0o755,
+                uid: current_uid(),
+                gid: current_gid(),
+                size: 0,
+                atime: now,
+                mtime: now,
+                ctime: now,
+            },
+        );
 
-		filesystem.children.insert(ROOT_INODE, Vec::new());
-		filesystem.build_tree();
-		filesystem
-	}
+        filesystem.children.insert(ROOT_INODE, Vec::new());
+        filesystem.build_tree();
+        filesystem
+    }
 
-	fn archive_lock(&self) -> MutexGuard<'_, Moss> {
-		match self.archive.lock() {
-			Ok(archive) => archive,
-			Err(poisoned) => poisoned.into_inner(),
-		}
-	}
+    fn archive_lock(&self) -> MutexGuard<'_, Moss> {
+        match self.archive.lock() {
+            Ok(archive) => archive,
+            Err(poisoned) => poisoned.into_inner(),
+        }
+    }
 
-	fn sync_all_pending(&mut self) {
-		let pending: Vec<u64> = self.write_cache.keys().copied().collect();
+    fn sync_all_pending(&mut self) {
+        let pending: Vec<u64> = self.write_cache.keys().copied().collect();
 
-		for inode in pending {
-			let _ = self.commit_inode(inode);
-		}
+        for inode in pending {
+            let _ = self.commit_inode(inode);
+        }
 
-		let _ = self.idle_checkpoint.force(&self.archive);
-	}
+        let _ = self.idle_checkpoint.force(&self.archive);
+    }
 
     fn build_tree(&mut self) {
         let entries = {
-			let archive = self.archive_lock();
-			archive.entries().cloned().collect::<Vec<_>>()
-		};
+            let archive = self.archive_lock();
+            archive.entries().cloned().collect::<Vec<_>>()
+        };
 
         let mut path_to_inode = HashMap::<String, u64>::new();
         path_to_inode.insert(String::new(), ROOT_INODE);
@@ -213,26 +210,26 @@ impl MossFS {
         }
     }
 
-	fn insert_child_sorted(&mut self, parent: u64, inode: u64) {
-		let Some(name) = self.nodes.get(&inode).map(|node| node.name.clone()) else {
-			return;
-		};
+    fn insert_child_sorted(&mut self, parent: u64, inode: u64) {
+        let Some(name) = self.nodes.get(&inode).map(|node| node.name.clone()) else {
+            return;
+        };
 
-		let nodes = &self.nodes;
-		let children = self.children.entry(parent).or_default();
+        let nodes = &self.nodes;
+        let children = self.children.entry(parent).or_default();
 
-		let position = children
-			.binary_search_by(|candidate| {
-				nodes
-					.get(candidate)
-					.map(|node| node.name.as_os_str())
-					.unwrap_or_default()
-					.cmp(name.as_os_str())
-			})
-			.unwrap_or_else(|position| position);
+        let position = children
+            .binary_search_by(|candidate| {
+                nodes
+                    .get(candidate)
+                    .map(|node| node.name.as_os_str())
+                    .unwrap_or_default()
+                    .cmp(name.as_os_str())
+            })
+            .unwrap_or_else(|position| position);
 
-		children.insert(position, inode);
-	}
+        children.insert(position, inode);
+    }
 
     fn find_child(&self, parent: u64, name: &OsStr) -> Option<u64> {
         self.children.get(&parent)?.iter().copied().find(|inode| {
@@ -367,23 +364,23 @@ impl MossFS {
     }
 
     fn persist_metadata(&mut self, inode: u64) -> Result<(), i32> {
-		if inode == ROOT_INODE {
-			return Ok(());
-		}
+        if inode == ROOT_INODE {
+            return Ok(());
+        }
 
-		let entry = self.node_as_entry(inode)?;
+        let entry = self.node_as_entry(inode)?;
 
-		let result = self
-			.archive_lock()
-			.upsert_entry(entry, None)
-			.map_err(io_error_to_errno);
+        let result = self
+            .archive_lock()
+            .upsert_entry(entry, None)
+            .map_err(io_error_to_errno);
 
-		if result.is_ok() {
-			self.idle_checkpoint.mark_mutated();
-		}
+        if result.is_ok() {
+            self.idle_checkpoint.mark_mutated();
+        }
 
-		result
-	}
+        result
+    }
 
     fn create_node(
         &mut self,
@@ -419,26 +416,26 @@ impl MossFS {
         };
 
         self.nodes.insert(inode, node);
-		self.children.entry(inode).or_default();
-		self.insert_child_sorted(parent, inode);
+        self.children.entry(inode).or_default();
+        self.insert_child_sorted(parent, inode);
 
         let result = match kind {
-			EntryKind::Directory => self.persist_metadata(inode),
-			EntryKind::File | EntryKind::Symlink => {
-				let entry = self.node_as_entry(inode)?;
+            EntryKind::Directory => self.persist_metadata(inode),
+            EntryKind::File | EntryKind::Symlink => {
+                let entry = self.node_as_entry(inode)?;
 
-				let result = self
-					.archive_lock()
-					.upsert_entry(entry, Some(&[]))
-					.map_err(io_error_to_errno);
+                let result = self
+                    .archive_lock()
+                    .upsert_entry(entry, Some(&[]))
+                    .map_err(io_error_to_errno);
 
-				if result.is_ok() {
-					self.idle_checkpoint.mark_mutated();
-				}
+                if result.is_ok() {
+                    self.idle_checkpoint.mark_mutated();
+                }
 
-				result
-			}
-		};
+                result
+            }
+        };
 
         if let Err(error) = result {
             self.nodes.remove(&inode);
@@ -477,8 +474,8 @@ impl MossFS {
         let path = self.path_for_inode(inode)?;
 
         self.archive_lock()
-			.read_file(&path)
-			.map_err(io_error_to_errno)
+            .read_file(&path)
+            .map_err(io_error_to_errno)
     }
 
     fn ensure_write_cache(&mut self, inode: u64) -> Result<&mut Vec<u8>, i32> {
@@ -491,45 +488,43 @@ impl MossFS {
     }
 
     fn commit_inode(&mut self, inode: u64) -> Result<(), i32> {
-		let Some(data) = self.write_cache.remove(&inode) else {
-			return Ok(());
-		};
+        let Some(data) = self.write_cache.remove(&inode) else {
+            return Ok(());
+        };
 
-		let mut entry = self.node_as_entry(inode)?;
-		let now = Timestamp::now();
+        let mut entry = self.node_as_entry(inode)?;
+        let now = Timestamp::now();
 
-		entry.block_length = data.len() as u64;
-		entry.mtime = now;
-		entry.ctime = now;
+        entry.block_length = data.len() as u64;
+        entry.mtime = now;
+        entry.ctime = now;
 
-		let write_result = self
-			.archive_lock()
-			.upsert_entry(entry, Some(&data));
+        let write_result = self.archive_lock().upsert_entry(entry, Some(&data));
 
-		if let Err(error) = write_result {
-			self.write_cache.insert(inode, data);
-			return Err(io_error_to_errno(error));
-		}
+        if let Err(error) = write_result {
+            self.write_cache.insert(inode, data);
+            return Err(io_error_to_errno(error));
+        }
 
-		self.idle_checkpoint.mark_mutated();
+        self.idle_checkpoint.mark_mutated();
 
-		if let Some(node) = self.nodes.get_mut(&inode) {
-			node.size = data.len() as u64;
-			node.mtime = now;
-			node.ctime = now;
-		}
+        if let Some(node) = self.nodes.get_mut(&inode) {
+            node.size = data.len() as u64;
+            node.mtime = now;
+            node.ctime = now;
+        }
 
-		Ok(())
-	}
+        Ok(())
+    }
 
     fn remove_node(&mut self, parent: u64, inode: u64) -> Result<(), i32> {
         let path = self.path_for_inode(inode)?;
 
         self.archive_lock()
-			.remove_prefix(&path)
-			.map_err(io_error_to_errno)?;
+            .remove_prefix(&path)
+            .map_err(io_error_to_errno)?;
 
-		self.idle_checkpoint.mark_mutated();
+        self.idle_checkpoint.mark_mutated();
 
         self.write_cache.remove(&inode);
         self.nodes.remove(&inode);
@@ -714,9 +709,9 @@ impl Filesystem for MossFS {
         }
     }
 
-	fn destroy(&mut self) {
-		self.sync_all_pending();
-	}
+    fn destroy(&mut self) {
+        self.sync_all_pending();
+    }
 
     fn mkdir(
         &mut self,
@@ -846,11 +841,9 @@ impl Filesystem for MossFS {
 
         entry.block_length = target_bytes.len() as u64;
 
-        let symlink_result = self
-			.archive_lock()
-			.upsert_entry(entry, Some(target_bytes));
+        let symlink_result = self.archive_lock().upsert_entry(entry, Some(target_bytes));
 
-		if let Err(error) = symlink_result {
+        if let Err(error) = symlink_result {
             let parent = self
                 .nodes
                 .get(&inode)
@@ -1010,29 +1003,27 @@ impl Filesystem for MossFS {
             format!("{new_parent_path}/{new_name}")
         };
 
-        let rename_result = self
-			.archive_lock()
-			.rename_prefix(&old_path, &new_path);
+        let rename_result = self.archive_lock().rename_prefix(&old_path, &new_path);
 
-		if let Err(error) = rename_result {
-			reply.error(io_error_to_errno(error));
-			return;
-		}
+        if let Err(error) = rename_result {
+            reply.error(io_error_to_errno(error));
+            return;
+        }
 
-		self.idle_checkpoint.mark_mutated();
+        self.idle_checkpoint.mark_mutated();
 
         if let Some(children) = self.children.get_mut(&parent) {
-			children.retain(|child| *child != inode);
-		}
+            children.retain(|child| *child != inode);
+        }
 
-		if let Some(node) = self.nodes.get_mut(&inode) {
-			node.parent = new_parent;
-			node.name = OsString::from(new_name);
-			node.ctime = Timestamp::now();
-		}
+        if let Some(node) = self.nodes.get_mut(&inode) {
+            node.parent = new_parent;
+            node.name = OsString::from(new_name);
+            node.ctime = Timestamp::now();
+        }
 
-		self.insert_child_sorted(new_parent, inode);
-		self.touch_directory(parent);
+        self.insert_child_sorted(new_parent, inode);
+        self.touch_directory(parent);
 
         if new_parent != parent {
             self.touch_directory(new_parent);
@@ -1049,7 +1040,6 @@ impl Filesystem for MossFS {
         _new_name: &OsStr,
         reply: ReplyEntry,
     ) {
-
         reply.error(EOPNOTSUPP);
     }
 
@@ -1225,23 +1215,23 @@ impl Filesystem for MossFS {
     }
 
     fn fsync(
-		&mut self,
-		_request: &Request,
-		inode: u64,
-		_file_handle: u64,
-		_datasync: bool,
-		reply: ReplyEmpty,
-	) {
-		if let Err(error) = self.commit_inode(inode) {
-			reply.error(error);
-			return;
-		}
+        &mut self,
+        _request: &Request,
+        inode: u64,
+        _file_handle: u64,
+        _datasync: bool,
+        reply: ReplyEmpty,
+    ) {
+        if let Err(error) = self.commit_inode(inode) {
+            reply.error(error);
+            return;
+        }
 
-		match self.idle_checkpoint.force(&self.archive) {
-			Ok(()) => reply.ok(),
-			Err(error) => reply.error(io_error_to_errno(error)),
-		}
-	}
+        match self.idle_checkpoint.force(&self.archive) {
+            Ok(()) => reply.ok(),
+            Err(error) => reply.error(io_error_to_errno(error)),
+        }
+    }
 
     fn readdir(
         &mut self,
@@ -1458,4 +1448,3 @@ fn current_gid() -> u32 {
     }
     unsafe { libc::getgid() }
 }
-

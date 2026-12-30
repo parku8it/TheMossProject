@@ -1,11 +1,10 @@
-use std::{
-    collections::{BTreeMap, HashMap},
-    fs,
-    io,
-    path::{Path, PathBuf},
-};
 #[cfg(any(target_os = "linux", target_os = "android"))]
 use std::process::Command;
+use std::{
+    collections::{BTreeMap, HashMap},
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind},
@@ -60,7 +59,6 @@ impl Config {
 }
 
 fn config_file_path() -> PathBuf {
-
     let home = if let Ok(sudo_user) = std::env::var("SUDO_USER") {
         if let Some(home_dir) = home_for_user(&sudo_user) {
             home_dir
@@ -70,11 +68,13 @@ fn config_file_path() -> PathBuf {
     } else {
         std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_owned())
     };
-    PathBuf::from(home).join(".config").join("moss").join("config.json")
+    PathBuf::from(home)
+        .join(".config")
+        .join("moss")
+        .join("config.json")
 }
 
 fn home_for_user(username: &str) -> Option<String> {
-
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         let name = std::ffi::CString::new(username).ok()?;
@@ -163,7 +163,10 @@ fn build_tree(entries: &BTreeMap<String, IndexEntry>) -> Vec<TreeNode> {
             }
             added.insert(current.clone());
 
-            let kind = entries.get(&current).map(|e| e.kind).unwrap_or(EntryKind::Directory);
+            let kind = entries
+                .get(&current)
+                .map(|e| e.kind)
+                .unwrap_or(EntryKind::Directory);
 
             nodes.push(TreeNode {
                 name: part.to_string(),
@@ -306,28 +309,26 @@ impl TuiApp {
     }
 
     fn close_storage(&mut self) {
-		let open_path = self.open_path.clone();
+        let open_path = self.open_path.clone();
 
-		if let Some(mut storage) = self.open_storage.take() {
-			let _ = storage.sync();
-		}
+        if let Some(mut storage) = self.open_storage.take() {
+            let _ = storage.sync();
+        }
 
-		self.entries.clear();
-		self.file_list.clear();
-		self.preview.clear();
-		self.open_path.clear();
+        self.entries.clear();
+        self.file_list.clear();
+        self.preview.clear();
+        self.open_path.clear();
 
-		for storage in &mut self.storages {
-			if storage.config.path == open_path
-				&& storage.status != StorageStatus::Mounted
-			{
-				storage.status = StorageStatus::Closed;
-			}
-		}
+        for storage in &mut self.storages {
+            if storage.config.path == open_path && storage.status != StorageStatus::Mounted {
+                storage.status = StorageStatus::Closed;
+            }
+        }
 
-		self.screen = Screen::Dashboard;
-		self.status = String::from("Storage closed");
-	}
+        self.screen = Screen::Dashboard;
+        self.status = String::from("Storage closed");
+    }
 
     fn do_create_storage(&mut self, path: &str) {
         match Moss::create(path) {
@@ -410,16 +411,14 @@ impl TuiApp {
     fn export_file(&mut self, virtual_path: &str, dest_path: &str) {
         if let Some(ref mut storage) = self.open_storage {
             match storage.read_file(virtual_path) {
-                Ok(data) => {
-                    match fs::write(dest_path, &data) {
-                        Ok(_) => {
-                            self.status = format!("Exported to {dest_path}");
-                        }
-                        Err(e) => {
-                            self.status = format!("Failed to write {dest_path}: {e}");
-                        }
+                Ok(data) => match fs::write(dest_path, &data) {
+                    Ok(_) => {
+                        self.status = format!("Exported to {dest_path}");
                     }
-                }
+                    Err(e) => {
+                        self.status = format!("Failed to write {dest_path}: {e}");
+                    }
+                },
                 Err(e) => {
                     self.status = format!("Failed to read: {e}");
                 }
@@ -580,42 +579,39 @@ impl TuiApp {
         }
 
         #[cfg(any(target_os = "linux", target_os = "android"))]
-		{
-			if let Err(error) = fs::create_dir_all(&mp) {
-				self.status = format!("Failed to create mount point: {error}");
-				return;
-			}
+        {
+            if let Err(error) = fs::create_dir_all(&mp) {
+                self.status = format!("Failed to create mount point: {error}");
+                return;
+            }
 
-			let binary = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("moss"));
+            let binary = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("moss"));
 
-			let mut command = Command::new(&binary);
-			command
-				.arg("mount-helper")
-				.arg(&path)
-				.arg(&mp);
+            let mut command = Command::new(&binary);
+            command.arg("mount-helper").arg(&path).arg(&mp);
 
-			match command.spawn() {
-				Ok(child) => {
-					let pid = child.id();
-					self.mount_pids.insert(index, pid);
-					std::mem::forget(child);
+            match command.spawn() {
+                Ok(child) => {
+                    let pid = child.id();
+                    self.mount_pids.insert(index, pid);
+                    std::mem::forget(child);
 
-					self.storages[index].status = StorageStatus::Mounted;
-					self.storages[index].config.mount_point = mp.clone();
+                    self.storages[index].status = StorageStatus::Mounted;
+                    self.storages[index].config.mount_point = mp.clone();
 
-					if index < self.config.storages.len() {
-						self.config.storages[index].mount_point = mp.clone();
-						self.config.save();
-					}
+                    if index < self.config.storages.len() {
+                        self.config.storages[index].mount_point = mp.clone();
+                        self.config.save();
+                    }
 
-					self.mounted_count += 1;
-					self.status = format!("Mount helper started at {mp} (pid {pid})");
-				}
-				Err(error) => {
-					self.status = format!("Mount failed: {error}");
-				}
-			}
-		}
+                    self.mounted_count += 1;
+                    self.status = format!("Mount helper started at {mp} (pid {pid})");
+                }
+                Err(error) => {
+                    self.status = format!("Mount failed: {error}");
+                }
+            }
+        }
 
         #[cfg(target_os = "windows")]
         {
@@ -642,81 +638,81 @@ impl TuiApp {
     }
 
     fn unmount_storage(&mut self, index: usize) {
-		if index >= self.storages.len() {
-			self.status = String::from("Invalid storage index");
-			return;
-		}
+        if index >= self.storages.len() {
+            self.status = String::from("Invalid storage index");
+            return;
+        }
 
-		let mount_point = self.storages[index].config.mount_point.clone();
+        let mount_point = self.storages[index].config.mount_point.clone();
 
-		#[cfg(any(target_os = "linux", target_os = "android"))]
-		{
-			let pid = self.mount_pids.get(&index).copied();
-			if !mount_point.is_empty() {
-				let unmounted = Command::new("fusermount3")
-					.args(["-u", &mount_point])
-					.status()
-					.map(|status| status.success())
-					.unwrap_or(false)
-					|| Command::new("fusermount")
-						.args(["-u", &mount_point])
-						.status()
-						.map(|status| status.success())
-						.unwrap_or(false);
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            let pid = self.mount_pids.get(&index).copied();
+            if !mount_point.is_empty() {
+                let unmounted = Command::new("fusermount3")
+                    .args(["-u", &mount_point])
+                    .status()
+                    .map(|status| status.success())
+                    .unwrap_or(false)
+                    || Command::new("fusermount")
+                        .args(["-u", &mount_point])
+                        .status()
+                        .map(|status| status.success())
+                        .unwrap_or(false);
 
-				if !unmounted {
-					let lazy_unmounted = Command::new("fusermount3")
-						.args(["-uz", &mount_point])
-						.status()
-						.map(|status| status.success())
-						.unwrap_or(false)
-						|| Command::new("fusermount")
-							.args(["-uz", &mount_point])
-							.status()
-							.map(|status| status.success())
-							.unwrap_or(false);
+                if !unmounted {
+                    let lazy_unmounted = Command::new("fusermount3")
+                        .args(["-uz", &mount_point])
+                        .status()
+                        .map(|status| status.success())
+                        .unwrap_or(false)
+                        || Command::new("fusermount")
+                            .args(["-uz", &mount_point])
+                            .status()
+                            .map(|status| status.success())
+                            .unwrap_or(false);
 
-					if !lazy_unmounted {
-						self.status = format!("Failed to unmount {mount_point}");
-						return;
-					}
-				}
-			}
+                    if !lazy_unmounted {
+                        self.status = format!("Failed to unmount {mount_point}");
+                        return;
+                    }
+                }
+            }
 
-			if let Some(pid) = pid {
-				let mut exited = false;
-				for _ in 0..50 {
-					let still_running = Command::new("kill")
-						.args(["-0", &pid.to_string()])
-						.status()
-						.map(|status| status.success())
-						.unwrap_or(false);
-					if !still_running {
-						exited = true;
-						break;
-					}
-					std::thread::sleep(std::time::Duration::from_millis(100));
-				}
-				if !exited {
-					let _ = Command::new("kill")
-						.args(["-TERM", &pid.to_string()])
-						.status();
-				}
-			}
-		}
+            if let Some(pid) = pid {
+                let mut exited = false;
+                for _ in 0..50 {
+                    let still_running = Command::new("kill")
+                        .args(["-0", &pid.to_string()])
+                        .status()
+                        .map(|status| status.success())
+                        .unwrap_or(false);
+                    if !still_running {
+                        exited = true;
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                if !exited {
+                    let _ = Command::new("kill")
+                        .args(["-TERM", &pid.to_string()])
+                        .status();
+                }
+            }
+        }
 
-		#[cfg(target_os = "windows")]
-		if !mount_point.is_empty() {
-			if let Ok(wide) = widestring::U16CString::from_str(&mount_point) {
-				let _ = dokan::unmount(&wide);
-			}
-		}
+        #[cfg(target_os = "windows")]
+        if !mount_point.is_empty() {
+            if let Ok(wide) = widestring::U16CString::from_str(&mount_point) {
+                let _ = dokan::unmount(&wide);
+            }
+        }
 
-		self.mount_pids.remove(&index);
-		self.storages[index].status = StorageStatus::Closed;
-		self.mounted_count = self.mounted_count.saturating_sub(1);
-		self.status = format!("Unmounted {mount_point}");
-	}
+        self.mount_pids.remove(&index);
+        self.storages[index].status = StorageStatus::Closed;
+        self.mounted_count = self.mounted_count.saturating_sub(1);
+        self.status = format!("Unmounted {mount_point}");
+    }
 
     fn filtered_file_list(&self) -> Vec<usize> {
         if self.filter.is_empty() {
@@ -734,7 +730,13 @@ impl TuiApp {
 
 fn hex_preview(data: &[u8], limit: usize) -> String {
     let mut output = String::new();
-    for (line, chunk) in data.iter().take(limit).collect::<Vec<_>>().chunks(16).enumerate() {
+    for (line, chunk) in data
+        .iter()
+        .take(limit)
+        .collect::<Vec<_>>()
+        .chunks(16)
+        .enumerate()
+    {
         output.push_str(&format!("{:08x}  ", line * 16));
         for byte in chunk {
             output.push_str(&format!("{byte:02x} "));
@@ -808,9 +810,12 @@ fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut TuiApp) -> io::Resu
                                     if !input.is_empty() {
                                         app.create_storage(&input);
                                     }
-                                } else if prompt.starts_with("Open:") || prompt.starts_with("Import:") {
+                                } else if prompt.starts_with("Open:")
+                                    || prompt.starts_with("Import:")
+                                {
                                     if !input.is_empty() && Path::new(&input).exists() {
-                                        let known = app.config.storages.iter().any(|s| s.path == input);
+                                        let known =
+                                            app.config.storages.iter().any(|s| s.path == input);
                                         if !known {
                                             let cfg = StorageConfig {
                                                 path: input.clone(),
@@ -824,7 +829,10 @@ fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut TuiApp) -> io::Resu
                                                 status: StorageStatus::Closed,
                                             });
                                         }
-                                        let idx = app.storages.iter().position(|s| s.config.path == input);
+                                        let idx = app
+                                            .storages
+                                            .iter()
+                                            .position(|s| s.config.path == input);
                                         if let Some(idx) = idx {
                                             app.selected_index = idx;
                                             app.open_storage_at(idx);
@@ -855,12 +863,14 @@ fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut TuiApp) -> io::Resu
                                             String::from("Usage: <real-path> [virtual-path]");
                                     }
                                 } else if prompt.starts_with("Export") {
-                                    if !input.is_empty() && app.file_selected < app.file_list.len() {
+                                    if !input.is_empty() && app.file_selected < app.file_list.len()
+                                    {
                                         let src = app.file_list[app.file_selected].path.clone();
                                         app.export_file(&src, &input);
                                     }
                                 } else if prompt.starts_with("Rename") {
-                                    if !input.is_empty() && app.file_selected < app.file_list.len() {
+                                    if !input.is_empty() && app.file_selected < app.file_list.len()
+                                    {
                                         let old = app.file_list[app.file_selected].path.clone();
                                         app.rename_item(&old, &input);
                                     }
@@ -893,7 +903,10 @@ fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut TuiApp) -> io::Resu
                                         if idx < app.storages.len() {
                                             app.storages[idx].config.mount_point = input;
                                         }
-                                        app.status = format!("Set mount point for {}", app.config.storages[idx].path);
+                                        app.status = format!(
+                                            "Set mount point for {}",
+                                            app.config.storages[idx].path
+                                        );
                                     }
                                 }
                             }
@@ -1005,10 +1018,12 @@ fn handle_dashboard_key(app: &mut TuiApp, key: crossterm::event::KeyEvent) {
             app.input.show("Create: enter path for new .moss file", "");
         }
         KeyCode::Char('O') => {
-            app.input.show("Open: enter path to existing .moss file", "");
+            app.input
+                .show("Open: enter path to existing .moss file", "");
         }
         KeyCode::Char('i') => {
-            app.input.show("Import: enter path to existing .moss file", "");
+            app.input
+                .show("Import: enter path to existing .moss file", "");
         }
         KeyCode::Char('m') => {
             if !app.storages.is_empty() {
@@ -1045,7 +1060,11 @@ fn handle_dashboard_key(app: &mut TuiApp, key: crossterm::event::KeyEvent) {
         KeyCode::Char('r') => {
             let config = Config::load();
             for storage in &mut app.storages {
-                if let Some(cfg) = config.storages.iter().find(|c| c.path == storage.config.path) {
+                if let Some(cfg) = config
+                    .storages
+                    .iter()
+                    .find(|c| c.path == storage.config.path)
+                {
                     storage.config.mount_point = cfg.mount_point.clone();
                     storage.config.auto_mount = cfg.auto_mount;
                 }
@@ -1090,7 +1109,10 @@ fn handle_browser_key(app: &mut TuiApp, key: crossterm::event::KeyEvent) {
         KeyCode::PageDown => {
             let filtered = app.filtered_file_list();
             if !filtered.is_empty() {
-                let pos = filtered.iter().position(|&i| i == app.file_selected).unwrap_or(0);
+                let pos = filtered
+                    .iter()
+                    .position(|&i| i == app.file_selected)
+                    .unwrap_or(0);
                 let new_pos = (pos + 20).min(filtered.len() - 1);
                 app.file_selected = filtered[new_pos];
             }
@@ -1099,7 +1121,10 @@ fn handle_browser_key(app: &mut TuiApp, key: crossterm::event::KeyEvent) {
         KeyCode::PageUp => {
             let filtered = app.filtered_file_list();
             if !filtered.is_empty() {
-                let pos = filtered.iter().position(|&i| i == app.file_selected).unwrap_or(0);
+                let pos = filtered
+                    .iter()
+                    .position(|&i| i == app.file_selected)
+                    .unwrap_or(0);
                 let new_pos = pos.saturating_sub(20);
                 app.file_selected = filtered[new_pos];
             }
@@ -1121,7 +1146,6 @@ fn handle_browser_key(app: &mut TuiApp, key: crossterm::event::KeyEvent) {
             if app.file_selected < app.file_list.len() {
                 let node = &app.file_list[app.file_selected];
                 if node.kind == EntryKind::Directory {
-
                     let prefix = format!("{}/", node.path);
                     if app.filter.is_empty() || !app.filter.starts_with(&prefix) {
                         app.filter = prefix;
@@ -1289,10 +1313,21 @@ fn draw_dashboard(frame: &mut Frame, app: &mut TuiApp) {
         .split(area);
 
     let title = Line::from(vec![
-        Span::styled(" Moss Project ", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
-        Span::styled(concat!("0.2.", env!("BUILD_NUMBER")), Style::default().fg(Color::DarkGray)),
+        Span::styled(
+            " Moss Project ",
+            Style::default()
+                .fg(Color::Green)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            concat!("0.2.", env!("BUILD_NUMBER")),
+            Style::default().fg(Color::DarkGray),
+        ),
         Span::raw("  —  "),
-        Span::styled("Mountable Organized Secure Storage", Style::default().fg(Color::Cyan)),
+        Span::styled(
+            "Mountable Organized Secure Storage",
+            Style::default().fg(Color::Cyan),
+        ),
     ]);
     let title_widget = Paragraph::new(title).style(Style::default().bg(Color::Black));
     frame.render_widget(title_widget, chunks[0]);
@@ -1314,7 +1349,11 @@ fn draw_dashboard(frame: &mut Frame, app: &mut TuiApp) {
                 StorageStatus::Open => Color::Green,
                 StorageStatus::Mounted => Color::Yellow,
             };
-            let auto = if entry.config.auto_mount { " [auto]" } else { "" };
+            let auto = if entry.config.auto_mount {
+                " [auto]"
+            } else {
+                ""
+            };
             ListItem::new(Line::from(vec![
                 Span::styled(format!(" {:43} ", entry.config.path), Style::default()),
                 Span::styled(
@@ -1353,8 +1392,7 @@ fn draw_dashboard(frame: &mut Frame, app: &mut TuiApp) {
         " [O]pen  [C]reate  [M]ount  [U]nmount  [D]elete  [S]ettings  [R]efresh  [Q]uit  [I]mport   |   {}",
         app.status
     );
-    let help = Paragraph::new(help_text)
-        .style(Style::default().fg(Color::White).bg(Color::Blue));
+    let help = Paragraph::new(help_text).style(Style::default().fg(Color::White).bg(Color::Blue));
     frame.render_widget(help, chunks[2]);
 
     let kb_hint = Line::from(vec![
@@ -1396,7 +1434,12 @@ fn draw_browser(frame: &mut Frame, app: &mut TuiApp) {
         }
     );
     let title = Paragraph::new(Line::from(vec![
-        Span::styled(" Moss Browser ", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            " Moss Browser ",
+            Style::default()
+                .fg(Color::Green)
+                .add_modifier(Modifier::BOLD),
+        ),
         Span::styled(path_text, Style::default().fg(Color::DarkGray)),
     ]))
     .style(Style::default().bg(Color::Black));
@@ -1424,7 +1467,10 @@ fn draw_browser(frame: &mut Frame, app: &mut TuiApp) {
                 format!("{}{}{}", indent, prefix, node.name)
             };
             let colored = if app.filter.is_empty()
-                || node.path.to_lowercase().contains(&app.filter.to_lowercase())
+                || node
+                    .path
+                    .to_lowercase()
+                    .contains(&app.filter.to_lowercase())
             {
                 let color = match node.kind {
                     EntryKind::Directory => Color::Cyan,
@@ -1511,8 +1557,16 @@ fn draw_settings(frame: &mut Frame, app: &mut TuiApp) {
         .split(area);
 
     let title = Paragraph::new(Line::from(vec![
-        Span::styled(" Settings ", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
-        Span::styled(" — auto-mount configuration", Style::default().fg(Color::DarkGray)),
+        Span::styled(
+            " Settings ",
+            Style::default()
+                .fg(Color::Green)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            " — auto-mount configuration",
+            Style::default().fg(Color::DarkGray),
+        ),
     ]))
     .style(Style::default().bg(Color::Black));
     frame.render_widget(title, chunks[0]);
@@ -1558,8 +1612,11 @@ fn draw_settings(frame: &mut Frame, app: &mut TuiApp) {
     });
     frame.render_stateful_widget(list, chunks[1], &mut state);
 
-    let help = Paragraph::new(format!(" {}  |  [A]dd  [D]elete  [T]oggle auto  [M]ount point  [B]ack", app.status))
-        .style(Style::default().fg(Color::White).bg(Color::Blue));
+    let help = Paragraph::new(format!(
+        " {}  |  [A]dd  [D]elete  [T]oggle auto  [M]ount point  [B]ack",
+        app.status
+    ))
+    .style(Style::default().fg(Color::White).bg(Color::Blue));
     frame.render_widget(help, chunks[2]);
 
     let kb = Line::from(vec![
@@ -1588,7 +1645,9 @@ fn draw_input_dialog(frame: &mut Frame, app: &mut TuiApp) {
     let lines = vec![
         Line::from(Span::styled(
             &app.input.prompt,
-            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from(Span::raw("")),
         Line::from(Span::styled(
@@ -1631,7 +1690,9 @@ fn draw_confirm_dialog(frame: &mut Frame, message: &str) {
     let lines = vec![
         Line::from(Span::styled(
             message,
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from(Span::raw("")),
         Line::from(Span::styled(
@@ -1651,4 +1712,3 @@ fn draw_confirm_dialog(frame: &mut Frame, message: &str) {
 
     frame.render_widget(paragraph, dialog_area);
 }
-

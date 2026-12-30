@@ -1,11 +1,11 @@
 use std::{env, path::Path};
 
-use moss::storage;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 use moss::fuse_driver;
+use moss::storage;
+use moss::tui;
 #[cfg(target_os = "windows")]
 use moss::windows_driver;
-use moss::tui;
 
 fn print_usage(program: &str) {
     eprintln!(
@@ -62,10 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let old_len = std::fs::metadata(storage_path)
                 .map(|m| m.len())
                 .unwrap_or(0);
-            println!(
-                "[Moss] Compacting {} entries ({} bytes)...",
-                count, old_len
-            );
+            println!("[Moss] Compacting {} entries ({} bytes)...", count, old_len);
             moss.compact()?;
             let new_len = std::fs::metadata(storage_path)
                 .map(|m| m.len())
@@ -137,7 +134,10 @@ fn mount_storage(storage_path: &str, mountpoint: &str) -> Result<(), Box<dyn std
 #[cfg(target_os = "windows")]
 fn mount_storage(storage_path: &str, mountpoint: &str) -> Result<(), Box<dyn std::error::Error>> {
     let storage = storage::Moss::open(storage_path)?;
-    println!("[Moss] Mounting '{}' at '{}' using Dokany...", storage_path, mountpoint);
+    println!(
+        "[Moss] Mounting '{}' at '{}' using Dokany...",
+        storage_path, mountpoint
+    );
     windows_driver::mount(storage, mountpoint)?;
     Ok(())
 }
@@ -147,4 +147,3 @@ fn mount_storage(_storage_path: &str, _mountpoint: &str) -> Result<(), Box<dyn s
     eprintln!("Mounting is not supported on this platform. Use the TUI to browse storages.");
     Ok(())
 }
-

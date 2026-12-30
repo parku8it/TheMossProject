@@ -140,8 +140,8 @@ struct Inner {
     nodes: HashMap<String, FsNode>,
     children: HashMap<String, Vec<String>>,
     write_cache: HashMap<String, Vec<u8>>,
-	last_mutation: Instant,
-	index_dirty: bool,
+    last_mutation: Instant,
+    index_dirty: bool,
     archive: Moss,
 }
 
@@ -150,13 +150,13 @@ impl Inner {
         let entries: Vec<_> = storage.entries().cloned().collect();
 
         let mut this = Self {
-			nodes: HashMap::new(),
-			children: HashMap::new(),
-			write_cache: HashMap::new(),
-			archive: storage,
-			last_mutation: Instant::now(),
-			index_dirty: false,
-		};
+            nodes: HashMap::new(),
+            children: HashMap::new(),
+            write_cache: HashMap::new(),
+            archive: storage,
+            last_mutation: Instant::now(),
+            index_dirty: false,
+        };
 
         this.nodes.insert(
             String::new(),
@@ -199,10 +199,7 @@ impl Inner {
                             0
                         },
                         mode: if is_last { entry.mode } else { 0o755 },
-                        attrs: mode_to_win_attrs(
-                            if is_last { entry.mode } else { 0o755 },
-                            kind,
-                        ),
+                        attrs: mode_to_win_attrs(if is_last { entry.mode } else { 0o755 }, kind),
                         atime: entry.atime,
                         mtime: entry.mtime,
                         ctime: entry.ctime,
@@ -212,7 +209,10 @@ impl Inner {
                     this.children.entry(current.clone()).or_default();
 
                     let p = parent_path(&current);
-                    this.children.entry(p.to_owned()).or_default().push(current.clone());
+                    this.children
+                        .entry(p.to_owned())
+                        .or_default()
+                        .push(current.clone());
                 } else if is_last {
                     if let Some(node) = this.nodes.get_mut(&current) {
                         node.kind = entry.kind;
@@ -235,78 +235,76 @@ impl Inner {
         this
     }
 
-	fn mark_mutated(&mut self) {
-		self.last_mutation = Instant::now();
-		self.index_dirty = true;
-	}
+    fn mark_mutated(&mut self) {
+        self.last_mutation = Instant::now();
+        self.index_dirty = true;
+    }
 
-	fn checkpoint_if_idle(&mut self, idle_duration: Duration) {
-		if !self.index_dirty || self.last_mutation.elapsed() < idle_duration {
-			return;
-		}
+    fn checkpoint_if_idle(&mut self, idle_duration: Duration) {
+        if !self.index_dirty || self.last_mutation.elapsed() < idle_duration {
+            return;
+        }
 
-		if self.archive.checkpoint().is_ok() {
-			self.index_dirty = false;
-		}
-	}
+        if self.archive.checkpoint().is_ok() {
+            self.index_dirty = false;
+        }
+    }
 
-	fn force_sync(&mut self) -> std::io::Result<()> {
-		self.archive.sync()?;
-		self.index_dirty = false;
-		Ok(())
-	}
+    fn force_sync(&mut self) -> std::io::Result<()> {
+        self.archive.sync()?;
+        self.index_dirty = false;
+        Ok(())
+    }
 
-	fn ensure_write_cache(&mut self, path: &str) -> Result<&mut Vec<u8>, NTSTATUS> {
-		if !self.write_cache.contains_key(path) {
-			let data = self
-				.archive
-				.read_file(path)
-				.map_err(|_| STATUS_INTERNAL_ERROR)?;
+    fn ensure_write_cache(&mut self, path: &str) -> Result<&mut Vec<u8>, NTSTATUS> {
+        if !self.write_cache.contains_key(path) {
+            let data = self
+                .archive
+                .read_file(path)
+                .map_err(|_| STATUS_INTERNAL_ERROR)?;
 
-			self.write_cache.insert(path.to_owned(), data);
-		}
+            self.write_cache.insert(path.to_owned(), data);
+        }
 
-		self.write_cache
-			.get_mut(path)
-			.ok_or(STATUS_INTERNAL_ERROR)
-	}
+        self.write_cache.get_mut(path).ok_or(STATUS_INTERNAL_ERROR)
+    }
 
     fn commit_write(&mut self, path: &str) -> Result<(), NTSTATUS> {
-		let Some(data) = self.write_cache.remove(path) else {
-			return Ok(());
-		};
+        let Some(data) = self.write_cache.remove(path) else {
+            return Ok(());
+        };
 
-		let Some(node) = self.nodes.get_mut(path) else {
-			self.write_cache.insert(path.to_owned(), data);
-			return Err(STATUS_OBJECT_NAME_NOT_FOUND);
-		};
+        let Some(node) = self.nodes.get_mut(path) else {
+            self.write_cache.insert(path.to_owned(), data);
+            return Err(STATUS_OBJECT_NAME_NOT_FOUND);
+        };
 
-		node.size = data.len() as u64;
-		let now = Timestamp::now();
-		node.mtime = now;
-		node.ctime = now;
+        node.size = data.len() as u64;
+        let now = Timestamp::now();
+        node.mtime = now;
+        node.ctime = now;
 
-		let entry = crate::storage::IndexEntry {
-			virtual_path: path.to_owned(),
-			kind: node.kind,
-			start_byte: 0,
-			block_length: data.len() as u64,
-			mode: node.mode,
-			uid: 0,
-			gid: 0,
-			atime: node.atime,
-			mtime: now,
-			ctime: now,
-		};
+        let entry = crate::storage::IndexEntry {
+            virtual_path: path.to_owned(),
+            kind: node.kind,
+            start_byte: 0,
+            block_length: data.len() as u64,
+            mode: node.mode,
+            uid: 0,
+            gid: 0,
+            atime: node.atime,
+            mtime: now,
+            ctime: now,
+        };
 
-		if self.archive.upsert_entry(entry, Some(&data)).is_err() {
-			self.write_cache.insert(path.to_owned(), data);
-			return Err(STATUS_INTERNAL_ERROR);
-		}
+        if self.archive.upsert_entry(entry, Some(&data)).is_err() {
+            self.write_cache.insert(path.to_owned(), data);
+            return Err(STATUS_INTERNAL_ERROR);
+        }
 
-		self.mark_mutated();
-		Ok(())
-	}
+        self.mark_mutated();
+        Ok(())
+    }
 }
 
 pub struct HandleContext {
@@ -328,24 +326,22 @@ impl MossDokan {
 
         std::thread::Builder::new()
             .name("moss-windows-idle-checkpoint".to_owned())
-            .spawn(move || {
-                loop {
-                    std::thread::sleep(Duration::from_secs(1));
+            .spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(1));
 
-                    let Some(inner) = weak_inner.upgrade() else {
-                        break;
-                    };
+                let Some(inner) = weak_inner.upgrade() else {
+                    break;
+                };
 
-                    match inner.lock() {
-                        Ok(mut inner) => {
-                            inner.checkpoint_if_idle(IDLE_CHECKPOINT_DELAY);
-                        }
-                        Err(poisoned) => {
-                            let mut inner = poisoned.into_inner();
-                            inner.checkpoint_if_idle(IDLE_CHECKPOINT_DELAY);
-                        }
-                    };
-                }
+                match inner.lock() {
+                    Ok(mut inner) => {
+                        inner.checkpoint_if_idle(IDLE_CHECKPOINT_DELAY);
+                    }
+                    Err(poisoned) => {
+                        let mut inner = poisoned.into_inner();
+                        inner.checkpoint_if_idle(IDLE_CHECKPOINT_DELAY);
+                    }
+                };
             })
             .expect("failed to start Windows Moss checkpoint thread");
 
@@ -371,7 +367,12 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
             log_op!("create_file normalize failed: {:?}", file_name);
             e
         })?;
-        log_op!("create_file: path={:?} disp={:#x} opts={:#x}", path, create_disposition, create_options);
+        log_op!(
+            "create_file: path={:?} disp={:#x} opts={:#x}",
+            path,
+            create_disposition,
+            create_options
+        );
         let is_dir_request = create_options & FILE_DIRECTORY_FILE != 0;
         let is_non_dir_request = create_options & FILE_NON_DIRECTORY_FILE != 0;
         let delete_on_close = create_options & FILE_DELETE_ON_CLOSE != 0;
@@ -423,7 +424,9 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
                     is_dir: false,
                     new_file_created: false,
                 })
-            } else if create_disposition == FILE_OVERWRITE || create_disposition == FILE_OVERWRITE_IF {
+            } else if create_disposition == FILE_OVERWRITE
+                || create_disposition == FILE_OVERWRITE_IF
+            {
                 if node.kind == EntryKind::Directory {
                     return Err(STATUS_ACCESS_DENIED);
                 }
@@ -485,11 +488,7 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
                     },
                 );
                 inner.children.entry(path.clone()).or_default();
-                inner
-					.children
-					.entry(p)
-					.or_default()
-					.push(path.clone());
+                inner.children.entry(p).or_default().push(path.clone());
 
                 if kind == EntryKind::Directory {
                     let _ = inner.archive.upsert_entry(
@@ -607,61 +606,58 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
     }
 
     fn write_file(
-		&'h self,
-		_file_name: &U16CStr,
-		offset: i64,
-		buffer: &[u8],
-		info: &OperationInfo<'c, 'h, Self>,
-		context: &'c Self::Context,
-	) -> OperationResult<u32> {
-		if offset < 0 {
-			return Err(STATUS_INVALID_PARAMETER);
-		}
+        &'h self,
+        _file_name: &U16CStr,
+        offset: i64,
+        buffer: &[u8],
+        info: &OperationInfo<'c, 'h, Self>,
+        context: &'c Self::Context,
+    ) -> OperationResult<u32> {
+        if offset < 0 {
+            return Err(STATUS_INVALID_PARAMETER);
+        }
 
-		let mut inner = self.inner.lock().unwrap();
-		let path = &context.path;
+        let mut inner = self.inner.lock().unwrap();
+        let path = &context.path;
 
-		{
-			let node = inner
-				.nodes
-				.get(path)
-				.ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
+        {
+            let node = inner.nodes.get(path).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
 
-			if node.kind != EntryKind::File {
-				return Err(STATUS_ACCESS_DENIED);
-			}
-		}
+            if node.kind != EntryKind::File {
+                return Err(STATUS_ACCESS_DENIED);
+            }
+        }
 
-		let new_size = {
-			let data = inner.ensure_write_cache(path)?;
+        let new_size = {
+            let data = inner.ensure_write_cache(path)?;
 
-			let start = if info.write_to_eof() {
-				data.len()
-			} else {
-				usize::try_from(offset).map_err(|_| STATUS_INVALID_PARAMETER)?
-			};
+            let start = if info.write_to_eof() {
+                data.len()
+            } else {
+                usize::try_from(offset).map_err(|_| STATUS_INVALID_PARAMETER)?
+            };
 
-			let end = start
-				.checked_add(buffer.len())
-				.ok_or(STATUS_INVALID_PARAMETER)?;
+            let end = start
+                .checked_add(buffer.len())
+                .ok_or(STATUS_INVALID_PARAMETER)?;
 
-			if end > data.len() {
-				data.resize(end, 0);
-			}
+            if end > data.len() {
+                data.resize(end, 0);
+            }
 
-			data[start..end].copy_from_slice(buffer);
-			data.len() as u64
-		};
+            data[start..end].copy_from_slice(buffer);
+            data.len() as u64
+        };
 
-		if let Some(node) = inner.nodes.get_mut(path) {
-			node.size = new_size;
-			let now = Timestamp::now();
-			node.mtime = now;
-			node.ctime = now;
-		}
+        if let Some(node) = inner.nodes.get_mut(path) {
+            node.size = new_size;
+            let now = Timestamp::now();
+            node.mtime = now;
+            node.ctime = now;
+        }
 
-		Ok(buffer.len() as u32)
-	}
+        Ok(buffer.len() as u32)
+    }
 
     fn flush_file_buffers(
         &'h self,
@@ -680,7 +676,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
         context: &'c Self::Context,
     ) -> OperationResult<FileInfo> {
         let inner = self.inner.lock().unwrap();
-        let node = inner.nodes.get(&context.path).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
+        let node = inner
+            .nodes
+            .get(&context.path)
+            .ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
 
         let size = if let Some(cached) = inner.write_cache.get(&context.path) {
             cached.len() as u64
@@ -721,7 +720,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
     ) -> OperationResult<()> {
         let inner = self.inner.lock().unwrap();
 
-        let node = inner.nodes.get(&context.path).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
+        let node = inner
+            .nodes
+            .get(&context.path)
+            .ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
         if node.kind != EntryKind::Directory {
             return Err(STATUS_INVALID_DEVICE_REQUEST);
         }
@@ -779,7 +781,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
         context: &'c Self::Context,
     ) -> OperationResult<()> {
         let mut inner = self.inner.lock().unwrap();
-        let node = inner.nodes.get_mut(&context.path).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
+        let node = inner
+            .nodes
+            .get_mut(&context.path)
+            .ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
 
         node.attrs = file_attributes;
         node.mode = win_attrs_to_mode(file_attributes, node.kind);
@@ -818,7 +823,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
         context: &'c Self::Context,
     ) -> OperationResult<()> {
         let mut inner = self.inner.lock().unwrap();
-        let node = inner.nodes.get_mut(&context.path).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
+        let node = inner
+            .nodes
+            .get_mut(&context.path)
+            .ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
 
         if let FileTimeOperation::SetTime(t) = creation_time {
             node.ctime = Timestamp::from_system_time(t);
@@ -858,7 +866,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
         context: &'c Self::Context,
     ) -> OperationResult<()> {
         let inner = self.inner.lock().unwrap();
-        let node = inner.nodes.get(&context.path).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
+        let node = inner
+            .nodes
+            .get(&context.path)
+            .ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
 
         if node.kind == EntryKind::Directory {
             return Err(STATUS_FILE_IS_A_DIRECTORY);
@@ -878,7 +889,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
         context: &'c Self::Context,
     ) -> OperationResult<()> {
         let inner = self.inner.lock().unwrap();
-        let node = inner.nodes.get(&context.path).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
+        let node = inner
+            .nodes
+            .get(&context.path)
+            .ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
 
         if node.kind != EntryKind::Directory {
             return Err(STATUS_NOT_A_DIRECTORY);
@@ -975,35 +989,35 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
             .map_err(|_| STATUS_INTERNAL_ERROR)?;
         inner.mark_mutated();
 
-		// Move pending, not-yet-committed write buffers along with the renamed paths.
-		let cached_paths: Vec<String> = inner
-			.write_cache
-			.keys()
-			.filter(|path| *path == &old_path || path.starts_with(&old_prefix))
-			.cloned()
-			.collect();
+        // Move pending, not-yet-committed write buffers along with the renamed paths.
+        let cached_paths: Vec<String> = inner
+            .write_cache
+            .keys()
+            .filter(|path| *path == &old_path || path.starts_with(&old_prefix))
+            .cloned()
+            .collect();
 
-		for old_cached_path in cached_paths {
-			let Some(data) = inner.write_cache.remove(&old_cached_path) else {
-				continue;
-			};
+        for old_cached_path in cached_paths {
+            let Some(data) = inner.write_cache.remove(&old_cached_path) else {
+                continue;
+            };
 
-			let suffix = if old_cached_path == old_path {
-				""
-			} else {
-				old_cached_path
-					.strip_prefix(&old_prefix)
-					.unwrap_or_default()
-			};
+            let suffix = if old_cached_path == old_path {
+                ""
+            } else {
+                old_cached_path
+                    .strip_prefix(&old_prefix)
+                    .unwrap_or_default()
+            };
 
-			let target = if suffix.is_empty() {
-				new_path.clone()
-			} else {
-				format!("{new_path}/{}", suffix.trim_start_matches('/'))
-			};
+            let target = if suffix.is_empty() {
+                new_path.clone()
+            } else {
+                format!("{new_path}/{}", suffix.trim_start_matches('/'))
+            };
 
-			inner.write_cache.insert(target, data);
-		}
+            inner.write_cache.insert(target, data);
+        }
 
         let to_move: Vec<(String, FsNode)> = inner
             .nodes
@@ -1025,9 +1039,7 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
             let suffix = if old == old_path {
                 String::new()
             } else {
-                old.strip_prefix(&old_prefix)
-                    .unwrap_or("")
-                    .to_owned()
+                old.strip_prefix(&old_prefix).unwrap_or("").to_owned()
             };
 
             let target = if suffix.is_empty() {
@@ -1045,98 +1057,92 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
     }
 
     fn set_end_of_file(
-		&'h self,
-		_file_name: &U16CStr,
-		offset: i64,
-		_info: &OperationInfo<'c, 'h, Self>,
-		context: &'c Self::Context,
-	) -> OperationResult<()> {
-		if offset < 0 {
-			return Err(STATUS_INVALID_PARAMETER);
-		}
+        &'h self,
+        _file_name: &U16CStr,
+        offset: i64,
+        _info: &OperationInfo<'c, 'h, Self>,
+        context: &'c Self::Context,
+    ) -> OperationResult<()> {
+        if offset < 0 {
+            return Err(STATUS_INVALID_PARAMETER);
+        }
 
-		let new_len = usize::try_from(offset).map_err(|_| STATUS_INVALID_PARAMETER)?;
+        let new_len = usize::try_from(offset).map_err(|_| STATUS_INVALID_PARAMETER)?;
 
-		let mut inner = self.inner.lock().unwrap();
-		let path = &context.path;
+        let mut inner = self.inner.lock().unwrap();
+        let path = &context.path;
 
-		{
-			let node = inner
-				.nodes
-				.get(path)
-				.ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
+        {
+            let node = inner.nodes.get(path).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
 
-			if node.kind != EntryKind::File {
-				return Err(STATUS_INVALID_DEVICE_REQUEST);
-			}
-		}
+            if node.kind != EntryKind::File {
+                return Err(STATUS_INVALID_DEVICE_REQUEST);
+            }
+        }
 
-		{
-			let data = inner.ensure_write_cache(path)?;
-			data.resize(new_len, 0);
-		}
+        {
+            let data = inner.ensure_write_cache(path)?;
+            data.resize(new_len, 0);
+        }
 
-		if let Some(node) = inner.nodes.get_mut(path) {
-			node.size = new_len as u64;
-			let now = Timestamp::now();
-			node.mtime = now;
-			node.ctime = now;
-		}
+        if let Some(node) = inner.nodes.get_mut(path) {
+            node.size = new_len as u64;
+            let now = Timestamp::now();
+            node.mtime = now;
+            node.ctime = now;
+        }
 
-		Ok(())
-	}
+        Ok(())
+    }
 
-	fn set_allocation_size(
-		&'h self,
-		_file_name: &U16CStr,
-		alloc_size: i64,
-		_info: &OperationInfo<'c, 'h, Self>,
-		context: &'c Self::Context,
-	) -> OperationResult<()> {
-		if alloc_size < 0 {
-			return Err(STATUS_INVALID_PARAMETER);
-		}
+    fn set_allocation_size(
+        &'h self,
+        _file_name: &U16CStr,
+        alloc_size: i64,
+        _info: &OperationInfo<'c, 'h, Self>,
+        context: &'c Self::Context,
+    ) -> OperationResult<()> {
+        if alloc_size < 0 {
+            return Err(STATUS_INVALID_PARAMETER);
+        }
 
-		let requested = usize::try_from(alloc_size).map_err(|_| STATUS_INVALID_PARAMETER)?;
+        let requested = usize::try_from(alloc_size).map_err(|_| STATUS_INVALID_PARAMETER)?;
 
-		let mut inner = self.inner.lock().unwrap();
-		let path = &context.path;
+        let mut inner = self.inner.lock().unwrap();
+        let path = &context.path;
 
-		{
-			let node = inner
-				.nodes
-				.get(path)
-				.ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
+        {
+            let node = inner.nodes.get(path).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
 
-			if node.kind != EntryKind::File {
-				return Err(STATUS_INVALID_DEVICE_REQUEST);
-			}
-		}
+            if node.kind != EntryKind::File {
+                return Err(STATUS_INVALID_DEVICE_REQUEST);
+            }
+        }
 
-		let logical_size = {
-			let data = inner.ensure_write_cache(path)?;
+        let logical_size = {
+            let data = inner.ensure_write_cache(path)?;
 
-			// Windows allocation size is capacity, not necessarily logical EOF.
-			// Shrinking allocation below EOF truncates the file; growing it only
-			// reserves memory.
-			if requested < data.len() {
-				data.truncate(requested);
-			} else {
-				data.reserve(requested.saturating_sub(data.capacity()));
-			}
+            // Windows allocation size is capacity, not necessarily logical EOF.
+            // Shrinking allocation below EOF truncates the file; growing it only
+            // reserves memory.
+            if requested < data.len() {
+                data.truncate(requested);
+            } else {
+                data.reserve(requested.saturating_sub(data.capacity()));
+            }
 
-			data.len() as u64
-		};
+            data.len() as u64
+        };
 
-		if let Some(node) = inner.nodes.get_mut(path) {
-			node.size = logical_size;
-			let now = Timestamp::now();
-			node.mtime = now;
-			node.ctime = now;
-		}
+        if let Some(node) = inner.nodes.get_mut(path) {
+            node.size = logical_size;
+            let now = Timestamp::now();
+            node.mtime = now;
+            node.ctime = now;
+        }
 
-		Ok(())
-	}
+        Ok(())
+    }
 
     fn get_disk_free_space(
         &'h self,
@@ -1236,7 +1242,8 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for MossDokan {
 
 pub fn mount(archive: Moss, mount_point: &str) -> Result<(), Box<dyn std::error::Error>> {
     let mount_point_wide = U16CString::from_str(mount_point)?;
-    let vol_name = archive.path()
+    let vol_name = archive
+        .path()
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "moss".to_owned());
@@ -1269,5 +1276,3 @@ pub fn mount(archive: Moss, mount_point: &str) -> Result<(), Box<dyn std::error:
     log_op!("[Moss::dokan] shutdown complete");
     Ok(())
 }
-
-
