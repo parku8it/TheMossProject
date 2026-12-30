@@ -27,7 +27,7 @@ jobs:
             archive: moss-x86_64-pc-windows-msvc.zip
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install FUSE development files (Linux)
@@ -65,7 +65,7 @@ jobs:
           Copy-Item target\release\moss.exe "dist/${{ matrix.package }}\"
           Copy-Item README.md, LICENSE "dist/${{ matrix.package }}\"
           Compress-Archive -Path "dist/${{ matrix.package }}" -DestinationPath "dist/${{ matrix.archive }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.archive }}
           path: dist/${{ matrix.archive }}
@@ -76,7 +76,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -85,7 +85,7 @@ jobs:
           cd dist
           sha256sum *.tar.gz *.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: |
             dist/*.tar.gz
