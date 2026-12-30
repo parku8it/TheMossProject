@@ -145,6 +145,8 @@ dependencies = [
 [[package]]
 name = "dokan-sys"
 version = "0.3.1+dokan206"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb7e49e8ac8b6867cd04fc1869a54d4bb32b680180ff2f86d695ef1955534668"
 dependencies = [
  "cc",
  "libc",

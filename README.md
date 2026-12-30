@@ -1,131 +1,70 @@
 # The Moss Project
-The Moss Project (short for Mountable Organised Secure Storage; And Open Source Software!) creates single files that can store files and folders alike and mount them as external drives and such for organised storage that can be shared without compression and then extracted for convenience. Inspired by ISO files, it works similarly, but allows for Writing into it as well.
 
-!!!BIG BIG NOTE!!!; Moss files are append only, so files you delete in a moss will just be unlinked, but still stay in the file. Over time this can accumulate and make the file much much bigger than it needs to be. To make your moss big again, just use the clean feature. Personally, it cleaned up to 9GBs of dead data in a few seconds, so its pretty good.
+[![CI](https://github.com/parku8it/TheMossProject/actions/workflows/ci.yml/badge.svg)](https://github.com/parku8it/TheMossProject/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-# Current progress
-!!! Worth noting, The windows driver module is mostly AI generated. I will make sure the implementation is functional as intended, but I cannot guarantee there wont be bugs.
+**A writable, mountable single-file archive — think of an ISO you can write to.**
 
-Both linux and windows builds are now functioning as intended!
-Currently, you can only use cli commands or tui to use the program. Feel free to use the code to create your own versions of the program.
+Moss (*Mountable Organised Secure Storage; And Open Source Software!*) packs files and folders into one `.moss` file that you can mount as a drive (Windows) or directory (Linux) and use like any other disk: copy files in, edit them, organize them, then unmount and share the single file. No extraction step, no waiting for unzip.
 
-# Goals
-I plan to add a native ui using egui or flutter or something.
-Also more features, I have one in mind but not sure how to execute it for now and its a bit complex
+```text
+moss create backup.moss
+moss attach backup.moss Z:          # Windows: mount as drive Z:
+moss attach backup.moss ./mnt       # Linux:  mount at ./mnt
+# ...copy files in, edit, delete, repeat...
+moss clean backup.moss              # compact the archive and reclaim dead space
+```
 
-## Android
-I am considering expanding support to android, but I cannot promise it will ever go out to the public. If you need it that bad, just use termux with file storage command and rust compilation packages then build a binary using `cargo build` with optional `--release` tag, find the bin in target/debug or target/release. on the first ever run, it took my old phone only a few minutes. other builds will generally only take a few dozen seconds if you didnt mess with dependencies.
+> **Status: early alpha (0.2.x).** Linux (FUSE) and Windows x86_64 (Dokan) builds work. There is no stable file-format guarantee yet, so keep backups of anything you care about.
 
-## MacOS/OSX, iOS, iPadOS
-No current plans to ship to this even though I have an ipad. I dont own a macbook and am not planning to hackintosh any time soon (my mind may change, I've done hackintosh before and still have an EFI folder ready. I just dont need it, yet.)
+## Features
 
-# More on Moss
-Moss is written in rust and currently only works in cli. as of now, it features attaching files for mounting, inspecting file payload using tui built with ratatui and creating empty .moss files
+- **Single-file storage** — one `.moss` file holds a whole tree of files and folders.
+- **Mount it and use it** — Linux via FUSE, Windows via Dokan. Files are read and written through the mounted drive.
+- **Writable, ISO-style workflow** — create, attach, browse with the built-in TUI (`moss inspect`), detach, share.
+- **Append-only format (v2)** — writes never modify existing payload bytes, which keeps the format crash-friendly and makes deleted data recoverable in principle. Deleted or overwritten data is unlinked, not erased.
+- **`clean` / compaction** — rewrites the archive with only live payloads. In practice this has reclaimed multiple GB from a single archive in seconds.
+- **Two front ends** — scriptable CLI commands plus a full-screen terminal dashboard built with [ratatui](https://ratatui.rs).
 
-# How to use 
-!!!BIG BIG NOTE (yes, again)!!!; Moss files are append only, so files you delete in a moss will just be unlinked, but still stay in the file. Over time this can accumulate and make the file much much bigger than it needs to be. To make your moss big again, just use the clean feature. Personally, it cleaned up to 9GBs of dead data in a few seconds, so its pretty good.
+## How it works
 
-ANOTHER IMPORTANT NOTE!!! get Dokan installed on your system to mount moss files on windows; get it from https://github.com/dokan-dev/dokany/releases (install the x64 or arm64 msi depending on your system, or also just get the dokan setup.exe)
+```
+┌──────────────────────────── .moss file ────────────────────────────┐
+│ 64-byte header │ appended file payloads … │ index (written last)   │
+│ MOSS, version, │ (old versions stay here   │ MOSI, entry count,    │
+│ index pointer  │  until `moss clean`)      │ path/size/mode/times  │
+└────────────────────────────────────────────────────────────────────┘
+```
 
-## For Windows:
-  Attaching moss to drive letter:
-  ```bat
-  \path\to\moss.exe attach \path\to\file.moss {Drive Letter}:
-  ```
-  For example when cmd is open in same folder as exe and moss and you want to attach to Z drive:
-  ```bat
-  moss.exe attach file.moss Z:
-  ```
-\
+Every write appends the payload at the end of the file, then checkpoints a new index and updates the header's pointer. Reading only follows the latest index, so an interrupted write can never corrupt existing files. Because nothing is overwritten, the file grows until you run `moss clean` (compaction). For the full layout, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-  Creating moss in folder:
-  ```bat
-  \path\to\moss.exe create \desired\path\for\file.moss
-  ```
-  For example when cmd is open in same folder as exe and you want to create moss there, replace file.moss with the name you want:
-  ```bat
-  moss.exe create file.moss
-  ```
-\
+## Requirements
 
-  Inspecting moss:
-  ```bat
-  \path\to\moss.exe inspect \path\to\file.moss
-  ```
-  For example when cmd is open in same folder as exe and moss:
-  ```bat
-  moss.exe inspect file.moss
-  ```
-\
+| Platform | Mount support | Requirements |
+|---|---|---|
+| Linux x86_64 | FUSE | `fuse3` (`libfuse3-dev` / `fuse3-devel`), Rust via [rustup](https://rustup.rs) |
+| Windows x86_64 | Dokan | [Dokan 2.x](https://github.com/dokan-dev/dokany/releases), Rust MSVC toolchain via rustup |
+| Windows ARM64 | — | Not supported yet ([help wanted](docs/GOOD_FIRST_ISSUES.md)) |
+| macOS / Android | — | No official support yet; `storage` + TUI compile on other platforms, mounting falls back to an error |
 
-  Cleaning dead data from moss:
-  ```bat
-  \path\to\moss.exe clean \path\to\file.moss
-  ```
-  For example when cmd is open in same folder as exe and moss:
-  ```bat
-  moss.exe clean file.moss
-  ```
-\
+Moss does **not** encrypt anything yet — "Secure" refers to the crash-safe append-only design, not confidentiality. Treat `.moss` files like plain archives.
 
-## For Linux:
-  Attaching moss to folder:
-  ```bat
-  /path/to/moss attach /path/to/file.moss /path/to/folder
-  ```
-  For example when cmd is open in same folder as exe and moss and you want to attach to a child folder named mnt:
-  ```bat
-  moss attach file.moss ./mnt
-  ```
-\
+## Install
 
-  Creating moss in folder:
-  ```bat
-  /path/to/moss create /desired/path/for/file.moss
-  ```
-  For example when cmd is open in same folder as exe and you want to create moss there, replace file.moss with the name you want:
-  ```bat
-  moss create file.moss
-  ```
-\
-
-  Inspecting moss:
-  ```bat
-  /path/to/moss inspect /path/to/file.moss
-  ```
-  For example when cmd is open in same folder as exe and moss:
-  ```bat
-  moss inspect file.moss
-  ```
-\
-
-  Cleaning dead data from moss:
-  ```bat
-  /path/to/moss clean /path/to/file.moss
-  ```
-  For example when cmd is open in same folder as exe and moss:
-  ```bat
-  moss clean file.moss
-  ```
-
-# Building from source
-
-## For Linux:
-
-First get rust. You can use packages like rust from the Arch official repo but I suggest rustup because it will let you cross compile in case you need it; Install it from https://rustup.rs if you dont have it.
+Right now Moss is built from source:
 
 ```bash
 git clone https://github.com/parku8it/TheMossProject.git
-cd moss
+cd TheMossProject
 cargo build --release
 ```
 
-If it compiles successfully, u can find the bin at `target/release/moss`
+The binary is at `target/release/moss` (or `target\release\moss.exe`). Prebuilt release binaries are on the roadmap — see the good-first-issues list if you would like to help.
 
-If you get fuse errors, you probably need libfuse or fuse3 installed:
+### Linux setup
 
 ```bash
-# Debian/Ubuntu
+# Debian / Ubuntu
 sudo apt install fuse3 libfuse3-dev
 
 # Fedora
@@ -135,31 +74,66 @@ sudo dnf install fuse3 fuse3-devel
 sudo pacman -S fuse3
 ```
 
-## For Windows:
+### Windows setup
 
-get rust from https://rustup.rs. (NOT chocolatey, that one sucks lol and) because we need the msvc toolchain which rustup should set up automatically.
+1. Install [Dokan 2.x](https://github.com/dokan-dev/dokany/releases) (the `.msi` for your architecture).
+2. Install Rust with the MSVC toolchain (the [rustup](https://rustup.rs) installer sets this up), including the Visual Studio C++ build tools.
 
-also get Dokan installed on your system to mount moss files on windows; get it from https://github.com/dokan-dev/dokany/releases (install the x64 or arm64 msi depending on your system, or also just get the dokan setup.exe).
+## Usage
 
-Then
+Run `moss` with no arguments (or `moss tui`) for the interactive dashboard, `moss inspect <file.moss>` to browse an archive in the TUI, or use the CLI:
 
-```bat
-git clone https://github.com/parku8it/TheMossProject.git
-cd moss
-cargo build --release
+| Command | What it does |
+|---|---|
+| `moss create <file.moss>` | Create a new, empty archive |
+| `moss attach <file.moss> <mount-point>` | Mount the archive (directory on Linux, drive letter like `Z:` on Windows) |
+| `moss inspect <file.moss>` | Open the archive in the TUI |
+| `moss clean <file.moss>` | Compact the archive, discarding deleted/overwritten data |
+| `moss mount-helper <file.moss> <mount-point>` | Internal helper the TUI uses to mount with elevated rights |
+
+### Examples
+
+Linux:
+
+```bash
+./moss create notes.moss
+mkdir -p ./mnt
+./moss attach notes.moss ./mnt      # in another terminal
+cp ~/Documents/*.md ./mnt/
+ls -la ./mnt
+./moss clean notes.moss             # after unmounting
 ```
 
-The bin will be at `target\release\moss.exe` just like linux
+Windows (PowerShell / cmd):
 
-If cargo complains about linker stuff, install Visual Studio Build Tools or just use the "Desktop development with C++" thing from Visual Studio Installer. Dont get gnueabi even if ai tells u to, just use msvc. I dont think dokany works on gnu.
-Or better, just use the builds I provide in releases if you're not using a custom version.
+```bat
+moss.exe create backup.moss
+moss.exe attach backup.moss Z:
+dir Z:\
+```
 
-## Pre-built binaries
+## Roadmap
 
-I provide builds for both windows and linux, both for arm and x64. I may or may not provide for android if i ever end up finishing an android version.
+- [ ] Prebuilt binaries on GitHub Releases + a release workflow
+- [ ] `moss list`, `moss extract`, `moss stats` (scriptable, `--json`)
+- [ ] macOS build check and mount support
+- [ ] Windows ARM64 support
+- [ ] Fuzzing and property tests for the archive parser
+- [ ] Optional compression and encryption
+- [ ] Benchmarks against zip / ISO images
+- [ ] Native GUI (egui or similar)
 
-# Versioning
-The program also increases version every build, so I can know if I uploaded the right version here or for my friends.
-I did this using with the build.rs in project root.
+Want to pick something up? Start with [docs/GOOD_FIRST_ISSUES.md](docs/GOOD_FIRST_ISSUES.md) and open (or claim) an issue before writing a large change.
 
-# Free to use btw do WHATEVER with it i dont care
+## Contributing
+
+Contributions of every size are welcome — code, docs, bug reports, testing on your platform, packaging, or benchmarks.
+
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, project layout, and review expectations.
+- Browse [docs/GOOD_FIRST_ISSUES.md](docs/GOOD_FIRST_ISSUES.md) for scoped starter tasks.
+- Look for the [`good first issue`](https://github.com/parku8it/TheMossProject/labels/good%20first%20issue) and [`help wanted`](https://github.com/parku8it/TheMossProject/labels/help%20wanted) labels.
+- By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).

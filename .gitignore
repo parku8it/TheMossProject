@@ -1,0 +1,18 @@
+# Cargo build artifacts
+/target/
+/dist/
+
+# Build stamp (older builds wrote this into the repo root)
+/BUILD
+
+# Runtime logs
+moss.log
+
+# Local test archives
+*.moss
+*.moss.tmp
+
+# Editors and OS files
+.DS_Store
+Thumbs.db
+.idea/

@@ -2,6 +2,10 @@
 name = "moss"
 version = "0.2.0"
 edition = "2021"
+description = "A writable, mountable single-file archive with an append-only format"
+license = "Apache-2.0"
+repository = "https://github.com/parku8it/TheMossProject"
+readme = "README.md"
 
 [dependencies]
 crossterm = "0.28"
@@ -27,8 +31,6 @@ windows-sys = { version = "0.59.0", features = [
 version = "0.3"
 features = ["ntstatus", "winnt"]
 
-[patch.crates-io]
-dokan-sys = { path = "vendor/dokan-sys" }
 
 [profile.release]
 lto = "fat"

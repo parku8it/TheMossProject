@@ -1,0 +1,75 @@
+name: Bug report
+description: Something broke, crashed, or behaved unexpectedly
+title: "bug: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please fill in as much as you can — exact steps and your platform make fixes much faster.
+        For security issues, do **not** file a public issue; use the private reporting link in [SECURITY.md](https://github.com/parku8it/TheMossProject/blob/main/SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Ran `moss attach backup.moss Z:`
+        2. Copied a 2 GB folder into Z:\
+        3. Expected ... but got ...
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux (x86_64)
+        - Linux (aarch64)
+        - Windows 11 (x86_64)
+        - Windows 10 (x86_64)
+        - Windows on ARM
+        - WSL
+        - Other / not listed
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Moss version / commit
+      description: Output of `git rev-parse --short HEAD`, or the release tag you used.
+      placeholder: "main @ 3118eed"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Mounting (FUSE / Linux)
+        - Mounting (Dokan / Windows)
+        - CLI commands
+        - TUI (inspect / dashboard)
+        - Archive format / compaction (`clean`)
+        - Build / installation
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, error output, or screenshots
+      description: Paste terminal output. On Windows, `moss.log` next to the executable often has driver details.
+      render: text
+  - type: textarea
+    id: archive
+    attributes:
+      label: Archive details (if relevant)
+      description: How was the `.moss` file created, roughly how big is it, and does the problem reproduce with a fresh archive?
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this is not a duplicate
+          required: true

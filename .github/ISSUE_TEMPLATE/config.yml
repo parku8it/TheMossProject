@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Contributing guide
+    url: https://github.com/parku8it/TheMossProject/blob/main/CONTRIBUTING.md
+    about: Dev setup, project layout, and how PRs are reviewed
+  - name: Good first issues
+    url: https://github.com/parku8it/TheMossProject/blob/main/docs/GOOD_FIRST_ISSUES.md
+    about: Scoped starter tasks anyone can claim
+  - name: Report a security vulnerability
+    url: https://github.com/parku8it/TheMossProject/security/advisories/new
+    about: Please report security issues privately, not as public issues

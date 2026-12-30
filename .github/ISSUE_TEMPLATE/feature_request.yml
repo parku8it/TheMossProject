@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest an idea, improvement, or new platform
+title: "feat: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe your use case or the limitation you hit — not just the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What would you like Moss to do? Include example commands or behavior if you can.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other tools or approaches you tried, and why they fall short.
+  - type: dropdown
+    id: willing
+    attributes:
+      label: Would you be willing to work on this?
+      options:
+        - "Yes — I'd like to open a PR (with guidance)"
+        - "Maybe, I'd need pointers on where to start"
+        - "No, just suggesting"
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked the README roadmap and existing issues
+          required: true
